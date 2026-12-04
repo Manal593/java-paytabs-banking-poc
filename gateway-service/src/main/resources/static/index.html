@@ -1,0 +1,242 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PayTabs Banking Dashboard</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f3f5f9;
+    margin: 0;
+    color: #222;
+}
+header {
+    background: #142b50;
+    color: white;
+    padding: 22px;
+    text-align: center;
+}
+.container {
+    max-width: 1050px;
+    margin: 30px auto;
+    padding: 20px;
+}
+.tabs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+button {
+    background: #1769aa;
+    color: white;
+    border: none;
+    padding: 12px 18px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+button:hover { background: #0d4778; }
+.panel {
+    background: white;
+    padding: 22px;
+    border-radius: 9px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px #ddd;
+}
+input, select {
+    padding: 10px;
+    margin: 7px 0;
+    width: 100%;
+    box-sizing: border-box;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+}
+th, td {
+    padding: 12px;
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+}
+th { background: #eaf0f8; }
+.hidden { display: none; }
+.success { color: green; }
+.error { color: red; }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>PayTabs Banking System</h1>
+    <p>Payment Gateway and Transaction Monitoring</p>
+</header>
+
+<div class="container">
+    <div class="tabs">
+        <button onclick="showPanel('admin')">Admin Dashboard</button>
+        <button onclick="showPanel('customer')">Customer Dashboard</button>
+    </div>
+
+    <section id="admin" class="panel">
+        <h2>Admin Dashboard</h2>
+        <button onclick="loadTransactions()">Refresh Transactions</button>
+        <p id="adminMessage"></p>
+        <table>
+            <thead>
+                <tr>
+                    <th>Transaction ID</th>
+                    <th>Card</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Timestamp</th>
+                </tr>
+            </thead>
+            <tbody id="adminTable"></tbody>
+        </table>
+    </section>
+
+    <section id="customer" class="panel hidden">
+        <h2>Customer Dashboard</h2>
+
+        <label>Demo Card Number</label>
+        <input id="cardNumber" value="4111111111111111">
+
+        <button onclick="loadBalance()">Check Balance</button>
+        <h3 id="balance"></h3>
+
+        <hr>
+
+        <h3>Make a Transaction</h3>
+        <label>PIN</label>
+        <input id="pin" type="password" placeholder="Enter demo PIN">
+
+        <label>Amount</label>
+        <input id="amount" type="number" min="1" placeholder="Enter amount">
+
+        <label>Transaction Type</label>
+        <select id="type">
+            <option value="topup">Top-up</option>
+            <option value="withdraw">Withdraw</option>
+        </select>
+
+        <button onclick="makeTransaction()">Submit Transaction</button>
+        <p id="transactionMessage"></p>
+
+        <h3>My Transaction History</h3>
+        <button onclick="loadCustomerTransactions()">Refresh History</button>
+        <table>
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Timestamp</th>
+                </tr>
+            </thead>
+            <tbody id="customerTable"></tbody>
+        </table>
+    </section>
+</div>
+
+<script>
+const API = "";
+
+function showPanel(panel) {
+    document.getElementById("admin").classList.add("hidden");
+    document.getElementById("customer").classList.add("hidden");
+    document.getElementById(panel).classList.remove("hidden");
+}
+
+async function loadTransactions() {
+    try {
+        const response = await fetch(API + "/api/transactions");
+        const data = await response.json();
+
+        document.getElementById("adminTable").innerHTML = data.map(t => `
+            <tr>
+                <td>${t.transactionId}</td>
+                <td>${t.cardNumber}</td>
+                <td>${t.type}</td>
+                <td>₹${t.amount}</td>
+                <td>${t.status}</td>
+                <td>${new Date(t.timestamp).toLocaleString()}</td>
+            </tr>
+        `).join("");
+
+        document.getElementById("adminMessage").textContent =
+            "Total transactions: " + data.length;
+    } catch (error) {
+        document.getElementById("adminMessage").textContent =
+            "Unable to load transactions.";
+    }
+}
+
+async function loadBalance() {
+    const card = document.getElementById("cardNumber").value;
+    const response = await fetch(API + "/api/balance/" + encodeURIComponent(card));
+    const data = await response.json();
+
+    document.getElementById("balance").textContent =
+        data.balance !== undefined ? "Available Balance: ₹" + data.balance : data.error;
+}
+
+async function makeTransaction() {
+    const request = {
+        card_number: document.getElementById("cardNumber").value,
+        pin: document.getElementById("pin").value,
+        amount: Number(document.getElementById("amount").value),
+        type: document.getElementById("type").value
+    };
+
+    const message = document.getElementById("transactionMessage");
+
+    try {
+        const response = await fetch(API + "/transaction", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(request)
+        });
+
+        const result = await response.json();
+        message.textContent = result.message;
+        message.className = result.status === "SUCCESS" ? "success" : "error";
+
+        loadBalance();
+        loadCustomerTransactions();
+    } catch (error) {
+        message.textContent = "Transaction request failed.";
+        message.className = "error";
+    }
+}
+
+async function loadCustomerTransactions() {
+    const card = document.getElementById("cardNumber").value;
+
+    try {
+        const response = await fetch(
+            API + "/api/transactions/" + encodeURIComponent(card)
+        );
+        const data = await response.json();
+
+        document.getElementById("customerTable").innerHTML = data.map(t => `
+            <tr>
+                <td>${t.type}</td>
+                <td>₹${t.amount}</td>
+                <td>${t.status}</td>
+                <td>${new Date(t.timestamp).toLocaleString()}</td>
+            </tr>
+        `).join("");
+    } catch (error) {
+        document.getElementById("customerTable").innerHTML =
+            "<tr><td colspan='4'>Unable to load history</td></tr>";
+    }
+}
+
+loadTransactions();
+</script>
+
+</body>
+</html>
